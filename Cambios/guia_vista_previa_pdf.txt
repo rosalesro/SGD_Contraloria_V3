@@ -1,0 +1,282 @@
+Guía para Antigravity IDE
+Rediseño de “Ver Documento” con vista previa PDF y descarga manual
+Sistema de Gestión Documental - Módulo de Emisión de Documentos
+Objetivo
+Evitar la descarga automática al presionar “Ver Documento” y mostrar una vista previa interna del PDF con opción de descarga manual.
+Alcance
+Frontend principalmente. Backend solo si falta validación MIME/tipo de archivo para aceptar únicamente PDF en creación y carga de documentos.
+Patrón de UI
+Crear un visor modal grande: DocumentViewerModal.jsx.
+Regla nueva
+Permitir subir únicamente archivos PDF en “Nuevo Documento” y en cualquier flujo de carga documental existente.
+1. Contexto funcional
+En la pantalla de Emisión de Documentos Administrativos, la acción “Ver Documento” actualmente obtiene el archivo principal y lo abre o descarga directamente en el navegador. Aunque esto funciona, no ofrece una experiencia adecuada porque el usuario pierde el contexto de la pantalla principal y no decide explícitamente si desea descargar el archivo.
+El manual oficial del SGD indica que la opción “Ver Documento” permite visualizar el documento emitido, normalmente en formato PDF. Por ello, la mejora debe enfocarse en previsualizar primero el documento dentro del sistema y dejar la descarga como una acción voluntaria del usuario.
+Además, para alinear el sistema con el flujo documental del manual y reducir problemas de compatibilidad de vista previa, se debe restringir la carga de documentos a archivos PDF por el momento.
+2. Problema actual
+Al presionar “Ver Documento”, el navegador puede descargar el archivo automáticamente.
+No existe una vista previa integrada en el sistema.
+El usuario no tiene una acción clara de “Descargar”; la descarga ocurre como efecto secundario.
+El sistema permite cargar documentos en otros formatos, lo cual puede impedir la vista previa interna.
+La experiencia no está alineada con la idea de visualizar primero el documento.
+3. Objetivo de la mejora
+Implementar un visor interno para documentos PDF en la acción “Ver Documento”, evitando la descarga automática y agregando una opción explícita para descargar el archivo.
+Adicionalmente, limitar la carga de documentos principales a formato PDF desde el frontend y, de ser necesario, validar también en backend.
+4. Comportamiento esperado
+El usuario selecciona un documento en la tabla.
+Presiona “Ver Documento”.
+El frontend obtiene el archivo mediante GET /documents/{document_id}/main-file.
+El archivo se guarda temporalmente como Blob y se genera una URL local con URL.createObjectURL.
+Se abre un modal grande llamado DocumentViewerModal.
+Si el archivo es PDF, se muestra en vista previa dentro del modal mediante iframe, object o embed.
+El modal muestra los botones “Descargar” y “Cerrar”.
+Solo se descarga el archivo si el usuario presiona “Descargar”.
+Al cerrar el modal, se libera la URL temporal con URL.revokeObjectURL.
+5. Archivos involucrados
+Archivo
+Acción
+Detalle
+frontend/src/pages/documents/emission/components/DocumentViewerModal.jsx
+Crear
+Nuevo componente visual para vista previa PDF y descarga manual.
+frontend/src/pages/documents/emission/DocumentEmissionPage.jsx
+Modificar
+Cambiar handleViewDocument para abrir el modal en vez de descargar/abrir directamente.
+frontend/src/services/documentService.js
+Verificar
+Mantener getDocumentMainFile con responseType: "blob". No cambiar si ya funciona.
+frontend/src/pages/documents/emission/components/NewDocumentPanel.jsx
+Modificar
+Restringir input file a PDF y validar extensión/tipo antes de enviar.
+backend/app/presentation/api/routes/document_routes.py
+Verificar/ajustar
+Validar que POST /documents acepte solo application/pdf para archivo principal, si aún no existe.
+backend/app/infrastructure/services o storage service
+Verificar/ajustar
+Rechazar archivos no PDF antes de guardar físicamente, si existe capa de servicio.
+6. Crear componente DocumentViewerModal.jsx
+Crear el siguiente componente o equivalente funcional. El diseño debe ser moderno, amplio y consistente con Tailwind CSS usado en el proyecto.
+// frontend/src/pages/documents/emission/components/DocumentViewerModal.jsx
+function DocumentViewerModal({
+  isOpen,
+  document,
+  fileUrl,
+  fileName,
+  isPdf,
+  onClose,
+  onDownload,
+}) {
+  if (!isOpen) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-4 py-6">
+      <section className="flex h-[90vh] w-full max-w-6xl flex-col rounded-2xl bg-white shadow-2xl border border-slate-200">
+        <header className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">Vista previa del documento</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              {document?.codigo_correlativo} — {document?.numero_expediente}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onDownload}
+              className="rounded-xl bg-red-950 px-4 py-2 text-sm font-semibold text-white hover:bg-red-900"
+            >
+              Descargar
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Cerrar
+            </button>
+          </div>
+        </header>
+        <main className="min-h-0 flex-1 bg-slate-100 p-4">
+          {isPdf ? (
+            <iframe
+              title="Vista previa del documento PDF"
+              src={fileUrl}
+              className="h-full w-full rounded-xl border border-slate-300 bg-white"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center rounded-xl border border-slate-300 bg-white p-8 text-center">
+              <div>
+                <p className="text-lg font-semibold text-slate-800">
+                  No se puede previsualizar este tipo de archivo.
+                </p>
+                <p className="mt-2 text-sm text-slate-500">
+                  Puede descargarlo para abrirlo en su equipo.
+                </p>
+                <p className="mt-4 text-xs text-slate-400">{fileName}</p>
+              </div>
+            </div>
+          )}
+        </main>
+      </section>
+    </div>
+  );
+}
+export default DocumentViewerModal;
+7. Modificar DocumentEmissionPage.jsx
+Agregar estados para manejar la vista previa del documento principal:
+const [showDocumentViewer, setShowDocumentViewer] = useState(false);
+const [documentPreviewUrl, setDocumentPreviewUrl] = useState("");
+const [documentPreviewBlob, setDocumentPreviewBlob] = useState(null);
+const [documentPreviewFileName, setDocumentPreviewFileName] = useState("");
+const [documentPreviewIsPdf, setDocumentPreviewIsPdf] = useState(true);
+Importar el nuevo componente:
+import DocumentViewerModal from "./components/DocumentViewerModal.jsx";
+Cambiar la función handleViewDocument. Ya no debe llamar window.open ni descargar automáticamente. Debe abrir el modal:
+const handleViewDocument = async () => {
+  if (!selectedDocument) {
+    alert("Primero selecciona un documento de la tabla.");
+    return;
+  }
+  setIsOpeningFile(true);
+  setErrorMessage("");
+  try {
+    const fileBlob = await getDocumentMainFile(selectedDocument.id);
+    const fileUrl = URL.createObjectURL(fileBlob);
+    setDocumentPreviewBlob(fileBlob);
+    setDocumentPreviewUrl(fileUrl);
+    setDocumentPreviewFileName(`${selectedDocument.codigo_correlativo}.pdf`);
+    setDocumentPreviewIsPdf(fileBlob.type === "application/pdf");
+    setShowDocumentViewer(true);
+  } catch (error) {
+    const detail = error.response?.data?.detail;
+    setErrorMessage(detail || "No se pudo cargar la vista previa del documento.");
+  } finally {
+    setIsOpeningFile(false);
+  }
+};
+Agregar funciones para cerrar y descargar:
+const handleCloseDocumentViewer = () => {
+  setShowDocumentViewer(false);
+  if (documentPreviewUrl) {
+    URL.revokeObjectURL(documentPreviewUrl);
+  }
+  setDocumentPreviewUrl("");
+  setDocumentPreviewBlob(null);
+  setDocumentPreviewFileName("");
+  setDocumentPreviewIsPdf(true);
+};
+const handleDownloadDocument = () => {
+  if (!documentPreviewUrl) return;
+  const link = document.createElement("a");
+  link.href = documentPreviewUrl;
+  link.download = documentPreviewFileName || "documento.pdf";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+};
+Renderizar el modal dentro del return de DocumentEmissionPage.jsx, preferentemente al final del JSX principal:
+<DocumentViewerModal
+  isOpen={showDocumentViewer}
+  document={selectedDocument}
+  fileUrl={documentPreviewUrl}
+  fileName={documentPreviewFileName}
+  isPdf={documentPreviewIsPdf}
+  onClose={handleCloseDocumentViewer}
+  onDownload={handleDownloadDocument}
+/>
+8. Restringir carga de archivos a PDF en frontend
+Modificar NewDocumentPanel.jsx para que el input de archivo acepte solo PDF:
+<input
+  type="file"
+  name="archivo"
+  accept="application/pdf,.pdf"
+  onChange={handleFileChange}
+  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-red-900"
+/>
+Actualizar handleFileChange para validar el tipo de archivo antes de guardarlo en el estado:
+const handleFileChange = (event) => {
+  const file = event.target.files?.[0] || null;
+  if (!file) {
+    setFormData((currentData) => ({ ...currentData, archivo: null }));
+    return;
+  }
+  const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  if (!isPdf) {
+    setErrorMessage("Solo se permite cargar documentos en formato PDF.");
+    event.target.value = "";
+    setFormData((currentData) => ({ ...currentData, archivo: null }));
+    return;
+  }
+  setErrorMessage("");
+  setFormData((currentData) => ({
+    ...currentData,
+    archivo: file,
+  }));
+};
+Actualizar mensajes de ayuda del formulario para indicar explícitamente que el documento principal debe ser PDF.
+9. Validar PDF en backend
+La validación frontend mejora la experiencia, pero no es suficiente. El backend debe rechazar archivos no PDF para evitar cargas maliciosas o inconsistentes.
+En el endpoint POST /documents o en el servicio de almacenamiento, validar:
+if archivo.content_type != "application/pdf":
+    raise HTTPException(
+        status_code=400,
+        detail="Solo se permite cargar documentos en formato PDF."
+    )
+Si el backend ya valida extensiones o tipos permitidos, ajustar la lista permitida para que solo acepte .pdf en el documento principal.
+10. Qué NO debe cambiar Antigravity
+No modificar el backend salvo la validación de tipo PDF si falta.
+No cambiar la lógica de generación de códigos, expediente, correlativo, UUID o hash SHA-256.
+No cambiar la tabla de documentos.
+No cambiar Ver Anexos, Seguimiento, Movimientos ni Firma Documento.
+No cambiar login, JWT ni rutas protegidas.
+No eliminar getDocumentMainFile.
+No volver a usar window.open para Ver Documento.
+No descargar automáticamente el archivo al presionar Ver Documento.
+11. Resultado esperado
+Al presionar Ver Documento, se abre un modal grande con la vista previa PDF.
+El archivo no se descarga automáticamente.
+El usuario puede descargar manualmente con el botón Descargar.
+El usuario puede cerrar el modal y volver a la pantalla de Emisión de Documentos.
+Nuevo Documento solo permite seleccionar archivos PDF.
+Si se intenta subir otro formato, el sistema muestra un mensaje de error.
+El backend rechaza archivos no PDF si alguien intenta enviarlos directamente por API.
+12. Pruebas manuales obligatorias
+Iniciar sesión correctamente.
+Entrar a Emisión de Documentos.
+Seleccionar un documento existente con archivo PDF.
+Presionar Ver Documento.
+Confirmar que se abre el modal de vista previa.
+Confirmar que el documento se visualiza dentro del modal.
+Presionar Descargar y confirmar que recién ahí descarga.
+Cerrar el modal y confirmar que la pantalla principal sigue funcionando.
+Crear un documento nuevo con archivo PDF y confirmar que se registra.
+Intentar crear un documento nuevo con .txt, .docx o .xlsx y confirmar que se rechaza.
+Confirmar que Ver Anexos, Seguimiento, Movimientos y Firma Documento siguen funcionando.
+13. Prompt listo para pegar en Antigravity IDE
+Implementa la mejora “Ver Documento con vista previa PDF y descarga manual” en el módulo Emisión de Documentos.
+Contexto:
+Actualmente el botón Ver Documento obtiene el archivo principal y lo abre o descarga automáticamente. Esto debe cambiar. El usuario debe ver primero una vista previa del PDF dentro del sistema y descargarlo solo si presiona un botón Descargar.
+Tareas:
+1. Crear frontend/src/pages/documents/emission/components/DocumentViewerModal.jsx.
+2. El modal debe mostrar título, código del documento, expediente, botón Descargar, botón Cerrar y un iframe/object/embed para previsualizar el PDF.
+3. Modificar DocumentEmissionPage.jsx para que handleViewDocument ya no use window.open ni descargue automáticamente.
+4. handleViewDocument debe obtener el Blob con getDocumentMainFile, crear URL temporal con URL.createObjectURL y abrir DocumentViewerModal.
+5. Agregar estados para showDocumentViewer, documentPreviewUrl, documentPreviewBlob, documentPreviewFileName y documentPreviewIsPdf.
+6. Agregar función handleCloseDocumentViewer que cierre el modal y libere la URL con URL.revokeObjectURL.
+7. Agregar función handleDownloadDocument que descargue manualmente el archivo usando un enlace temporal.
+8. Mantener getDocumentMainFile en documentService.js con responseType: "blob".
+9. Modificar NewDocumentPanel.jsx para que el input de archivo acepte solo PDF: accept="application/pdf,.pdf".
+10. Validar en handleFileChange que el archivo sea PDF. Si no es PDF, limpiar el input y mostrar error: “Solo se permite cargar documentos en formato PDF.”
+11. Verificar en backend que POST /documents rechace archivos que no sean application/pdf. Si no existe validación, agregarla sin modificar otras reglas.
+No modificar:
+- Login
+- Rutas protegidas
+- Ver Anexos
+- Seguimiento
+- Movimientos
+- Firma Documento
+- Códigos correlativos
+- Número de expediente
+- UUID de archivo
+- Hash SHA-256
+- Búsqueda y filtros
+Resultado esperado:
+Ver Documento abre una vista previa PDF dentro del sistema. La descarga ocurre únicamente al presionar Descargar. Nuevo Documento solo permite cargar archivos PDF.

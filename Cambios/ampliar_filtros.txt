@@ -1,0 +1,401 @@
+Mejora: Ampliar filtros de búsqueda en Emisión de Documentos
+1. Contexto
+El sistema ya tiene separadas las opciones:
+Seguimiento → vista visual del recorrido del documento
+Movimientos → historial técnico de acciones/movimientos
+Ahora se debe continuar con la mejora de la pantalla 
+Emisión de Documentos
+, tomando como referencia el manual oficial del SGD de Contraloría.
+Según el manual, la pantalla oficial de Emisión de Documentos tiene una sección de 
+Configuración búsqueda
+ y una sección de 
+Configuración filtro
+. En búsqueda se consideran campos como Nro. Emisión, Nro. Documento, Expediente, Asunto, ESC y Tipo de Asunto. En filtros se consideran Fecha Emisión, Estado, Prioridad, Tipo Doc., Referencia Origen, Destinatario y Elaborado por. 
+Actualmente nuestro frontend ya tiene:
+Búsqueda:
+- 
+numero_emision
+- 
+numero_documento
+- 
+numero_expediente
+- asunto
+Filtros:
+- 
+estado_id
+- 
+prioridad_id
+- 
+tipo_documento_id
+La mejora consiste en agregar filtros faltantes, sin romper lo que ya funciona.
+2. Objetivo de la mejora
+Ampliar la pantalla 
+Emisión de Documentos
+ para que permita filtrar documentos usando criterios más cercanos al SGD oficial, pero manteniendo una interfaz moderna y simple.
+Se deben agregar estos filtros:
+- Fecha desde
+- Fecha hasta
+- Destinatario
+- Tipo de asunto
+- Referencia origen
+No se implementará todavía:
+- Elaborado por
+- ESC como búsqueda avanzada independiente
+- Ventanas emergentes de selección como el sistema antiguo
+- Nuevos 
+endpoints
+ backend
+3. Estado actual que se debe asumir
+Asumir que el proyecto ya tiene estos componentes:
+frontend/src/pages/documents/emission/DocumentEmissionPage.jsx
+frontend/src/pages/documents/emission/components/DocumentSearchPanel.jsx
+frontend/src/pages/documents/emission/components/DocumentFilterPanel.jsx
+frontend/src/pages/documents/emission/components/DocumentTable.jsx
+frontend/src/pages/documents/emission/components/DocumentToolbar.jsx
+frontend/src/pages/documents/emission/components/DocumentSelectedBanner.jsx
+frontend/src/pages/documents/emission/components/NewDocumentPanel.jsx
+frontend/src/pages/documents/emission/components/AnnexPanel.jsx
+frontend/src/pages/documents/emission/components/MovementPanel.jsx
+frontend/src/pages/documents/emission/components/SignaturePanel.jsx
+frontend/src/pages/documents/emission/components/TrackingPanel.jsx
+frontend/src/services/catalogService.js
+frontend/src/services/documentService.js
+También asumir que 
+DocumentEmissionPage.jsx
+ ya carga estos catálogos:
+statuses
+priorities
+documentTypes
+recipients
+controlledEntities
+subjectTypes
+organizationalUnits
+4. Cambios requeridos
+4.1. Modificar filtros en 
+DocumentEmissionPage.jsx
+Actualmente el estado 
+filters
+ debe tener algo parecido a:
+const
+ [
+filters
+, 
+setFilters
+] = 
+useState
+(
+{
+  
+numero_emision
+: "",
+  
+numero_documento
+: "",
+  
+numero_expediente
+: "",
+  asunto: "",
+  
+estado_id
+: "",
+  
+prioridad_id
+: "",
+  
+tipo_documento_id
+: "",
+});
+Debe ampliarse a:
+const
+ [
+filters
+, 
+setFilters
+] = 
+useState
+(
+{
+  
+numero_emision
+: "",
+  
+numero_documento
+: "",
+  
+numero_expediente
+: "",
+  asunto: "",
+  
+estado_id
+: "",
+  
+prioridad_id
+: "",
+  
+tipo_documento_id
+: "",
+  
+fecha_desde
+: "",
+  
+fecha_hasta
+: "",
+  
+destinatario_id
+: "",
+  
+tipo_asunto_id
+: "",
+  
+referencia_origen
+: "",
+});
+También actualizar 
+handleClearFilters
+ para limpiar todos los nuevos campos.
+4.2. Modificar 
+DocumentSearchPanel.jsx
+El panel de búsqueda debe mantener los campos existentes:
+- Nro. Emisión
+- Nro. Documento
+- Expediente
+- Asunto
+Y agregar:
+- Referencia origen
+referencia_origen
+ debe ser un input de texto.
+No convertirlo aún en ventana modal ni selector avanzado.
+4.3. Modificar 
+DocumentFilterPanel.jsx
+Este componente debe recibir nuevos 
+props
+:
+subjectTypes
+recipients
+Actualmente recibe:
+filters
+statuses
+priorities
+documentTypes
+isLoadingCatalogs
+onFilterChange
+Debe quedar conceptualmente así:
+filters
+statuses
+priorities
+documentTypes
+subjectTypes
+recipients
+isLoadingCatalogs
+onFilterChange
+Agregar campos visuales:
+Fecha desde → input 
+type
+="date", name="
+fecha_desde
+"
+Fecha hasta → input 
+type
+="date", name="
+fecha_hasta
+"
+Destinatario → 
+select
+, name="
+destinatario_id
+"
+Tipo de asunto → 
+select
+, name="
+tipo_asunto_id
+"
+Mantener los filtros existentes:
+Estado
+Prioridad
+Tipo Documento
+4.4. Actualizar uso de 
+DocumentFilterPanel
+ en 
+DocumentEmissionPage.jsx
+Donde se renderiza 
+DocumentFilterPanel
+, agregar:
+subjectTypes
+={
+subjectTypes
+}
+recipients
+={
+recipients
+}
+Ejemplo conceptual:
+<
+DocumentFilterPanel
+  
+filters
+={
+filters
+}
+  
+statuses
+={
+statuses
+}
+  
+priorities
+={
+priorities
+}
+  
+documentTypes
+={
+documentTypes
+}
+  
+subjectTypes
+={
+subjectTypes
+}
+  
+recipients
+={
+recipients
+}
+  
+isLoadingCatalogs
+={
+isLoadingCatalogs
+}
+  
+onFilterChange
+={
+handleFilterChange
+}
+/>
+4.5. Verificar documentService.js
+El servicio 
+getDocuments
+(
+filters
+) ya limpia valores vacíos antes de enviar parámetros.
+Debe mantener esta lógica:
+const cleanFilters = Object.fromEntries(
+  Object.entries(filters
+).filter
+(
+    ([, value]) => value !== 
+"" && 
+value
+ !== 
+null
+ && 
+value
+ !== 
+undefined
+  )
+);
+No cambiar esta función salvo que sea necesario.
+El 
+endpoint
+ backend GET /
+documents
+ debe recibir parámetros como:
+fecha_desde
+fecha_hasta
+destinatario_id
+tipo_asunto_id
+referencia_origen
+5. Validación backend
+Antes de modificar backend, verificar si GET /
+documents
+ ya soporta estos parámetros:
+fecha_desde
+fecha_hasta
+destinatario_id
+tipo_asunto_id
+referencia_origen
+En nuestro backend actual, probablemente ya existen algunos:
+fecha_desde
+fecha_hasta
+destinatario_id
+tipo_asunto_id
+Pero puede faltar:
+referencia_origen
+Si 
+referencia_origen
+ no está soportado en el backend, agregarlo en:
+backend/app/presentation/api/routes/document_routes.py
+backend/app/infrastructure/repositories/document_repository.py
+La lógica debe ser similar a:
+if 
+referencia_origen
+:
+    
+query
+ = 
+query.filter
+(DocumentModel.referencia_origen.ilike(f"%{referencia_origen}%"))
+No modificar otras reglas de negocio.
+6. Reglas importantes
+No hacer todavía:
+- Editar documento
+- Anular documento
+- Subir anexo desde frontend
+- Generar documento Word
+- Firma digital real
+- Cambios en base de datos
+- Nuevas tablas
+- Cambios en autenticación
+No romper:
+- Login
+- Dashboard
+- Nuevo Documento
+- Ver Documento
+- Ver Anexos
+- Seguimiento
+- Movimientos
+- Firma Documento
+- Selección de documento
+- Búsqueda actual
+- Filtros actuales
+7. Resultado esperado
+Después del cambio, la pantalla 
+Emisión de Documentos
+ debe permitir buscar y filtrar por:
+Búsqueda:
+- Nro. Emisión
+- Nro. Documento
+- Expediente
+- Asunto
+- Referencia origen
+Filtros:
+- Fecha desde
+- Fecha hasta
+- Estado
+- Prioridad
+- Tipo Documento
+- Destinatario
+- Tipo de asunto
+8. Pruebas que debe pasar
+Probar en frontend:
+1. Iniciar sesión.
+2. Entrar a Emisión de Documentos.
+3. Ver que la tabla carga documentos.
+4. Buscar por expediente.
+5. Buscar por asunto.
+6. Buscar por referencia origen.
+7. Filtrar por estado.
+8. Filtrar por prioridad.
+9. Filtrar por tipo documento.
+10. Filtrar por destinatario.
+11. Filtrar por tipo de asunto.
+12. Filtrar por fecha desde y fecha hasta.
+13. Combinar filtros, por ejemplo:
+    - Tipo Documento = Informe
+    - Estado = Registrado
+    - Fecha desde = 2026-05-01
+14. Presionar Limpiar.
+15. Confirmar que se limpian todos los campos.
+16. Confirmar que la tabla vuelve a mostrar todos los documentos.
+9. Justificación para el proyecto
+Esta mejora se implementa porque el manual oficial del SGD muestra que la pantalla de Emisión de Documentos cuenta con criterios de búsqueda y filtros más amplios que los implementados inicialmente. La versión académica moderniza esa funcionalidad al integrarla en formularios simples, sin ventanas emergentes antiguas, manteniendo una experiencia más clara para el usuario.

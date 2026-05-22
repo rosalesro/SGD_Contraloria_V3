@@ -48,7 +48,6 @@ router = APIRouter(
 async def create_document(
     fecha_emision: date = Form(...),
     tipo_documento_id: int = Form(...),
-    numero_expediente: str = Form(...),
     referencia_origen: str | None = Form(None),
     asunto: str = Form(...),
     destinatario_id: int = Form(...),
@@ -63,6 +62,12 @@ async def create_document(
     db: Session = Depends(get_db_session),
 ) -> CreateDocumentResponse:
     try:
+        if archivo.content_type != "application/pdf":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Solo se permite cargar documentos en formato PDF.",
+            )
+
         file_content = await archivo.read()
 
         if not archivo.filename:
@@ -82,7 +87,6 @@ async def create_document(
             CreateDocumentInput(
                 fecha_emision=fecha_emision,
                 tipo_documento_id=tipo_documento_id,
-                numero_expediente=numero_expediente,
                 referencia_origen=referencia_origen,
                 asunto=asunto,
                 destinatario_id=destinatario_id,
@@ -134,6 +138,7 @@ def list_documents(
     destinatario_id: int | None = Query(None),
     entidad_sujeta_control_id: int | None = Query(None),
     tipo_asunto_id: int | None = Query(None),
+    referencia_origen: str | None = Query(None),
     fecha_desde: date | None = Query(None),
     fecha_hasta: date | None = Query(None),
     current_user: UserModel = Depends(get_current_user),
@@ -152,6 +157,7 @@ def list_documents(
         destinatario_id=destinatario_id,
         entidad_sujeta_control_id=entidad_sujeta_control_id,
         tipo_asunto_id=tipo_asunto_id,
+        referencia_origen=referencia_origen,
         fecha_desde=fecha_desde,
         fecha_hasta=fecha_hasta,
     )
@@ -514,10 +520,15 @@ def get_document_main_file(
             detail="El archivo físico no existe en el almacenamiento.",
         )
 
+    import mimetypes
+    content_type, _ = mimetypes.guess_type(archivo_principal.nombre_original)
+    if not content_type and archivo_principal.extension.lower() == ".pdf":
+        content_type = "application/pdf"
+
     return FileResponse(
         path=file_path,
         filename=archivo_principal.nombre_original,
-        media_type="application/octet-stream",
+        media_type=content_type or "application/octet-stream",
     )
 
 

@@ -19,7 +19,6 @@ export async function createDocument(documentData) {
 
   formData.append("fecha_emision", documentData.fecha_emision);
   formData.append("tipo_documento_id", documentData.tipo_documento_id);
-  formData.append("numero_expediente", documentData.numero_expediente);
   formData.append("asunto", documentData.asunto);
   formData.append("destinatario_id", documentData.destinatario_id);
   formData.append(

@@ -1,0 +1,208 @@
+Guía de implementación para Antigravity IDE
+Mejora piloto: rediseñar la opción “+ Nuevo” con panel lateral derecho
+Frontend React + Tailwind CSS | Sistema de Gestión Documental académico
+Tipo de cambio
+Mejora visual y de experiencia de usuario
+Alcance
+Solo la opción “Nuevo Documento”
+Backend
+No modificar
+Servicios
+No modificar
+Resultado esperado
+El formulario Nuevo Documento se abre en un panel lateral derecho sin mover búsqueda, filtros ni tabla
+1. Contexto del cambio
+El sistema ya cuenta con la pantalla 
+Emisión de Documentos Administrativos
+ funcionando con búsqueda, filtros, tabla, selección de documento, Nuevo Documento, Ver Documento, Ver Anexos, Seguimiento, Movimientos y Firma Documento. Sin embargo, existe un problema de diseño: cuando se presiona una acción, los paneles se muestran dentro de la misma página, entre el menú de opciones y la zona de búsqueda/filtros.
+El manual oficial del SGD muestra que la pantalla de Emisión de Documentos mantiene una zona principal de opciones, búsqueda, filtros y detalle; y que varias operaciones se presentan como ventanas o interfaces específicas. Por ello, se propone modernizar la experiencia sin copiar literalmente el diseño antiguo. 
+Referencia: Manual del Sistema de Gestión Documental - Emisión de Documentos, secciones 4.2.1 y 4.2.1.1.
+2. Problema actual
+El formulario Nuevo Documento se inserta verticalmente dentro de la página principal.
+La búsqueda, filtros y tabla se desplazan hacia abajo cuando se abre el formulario.
+La pantalla se siente pesada y desordenada al trabajar con acciones grandes.
+Si se aplica el mismo patrón a otras funciones, la pantalla crecerá demasiado.
+3. Objetivo de la mejora piloto
+Implementar una prueba piloto solo con la opción “+ Nuevo”. 
+Al presionar Nuevo, el formulario NewDocumentPanel.jsx debe abrirse dentro de un panel lateral derecho moderno, sin desplazar la búsqueda, filtros ni tabla. Si esta solución visual funciona bien, luego se aplicará el mismo patrón a Ver Anexos, Seguimiento, Movimientos y Firma Documento.
+4. Solución propuesta: ActionDrawer
+Crear un componente reutilizable llamado 
+ActionDrawer.jsx
+, ubicado en:
+frontend/src/pages/documents/emission/components/ActionDrawer.jsx
+Este componente será el contenedor visual del panel lateral derecho. Debe recibir las siguientes props:
+Prop
+Tipo esperado
+Uso
+isOpen
+boolean
+Controla si el panel se muestra o no.
+title
+string
+Título visible del panel.
+subtitle
+string
+Texto descriptivo debajo del título.
+onClose
+function
+Función para cerrar el panel.
+children
+ReactNode
+Contenido interno del panel.
+size
+normal | large
+Define el ancho del panel. Para Nuevo usar large.
+5. Comportamiento visual esperado
+El panel debe deslizarse o aparecer desde el lado derecho.
+Debe existir un fondo superpuesto oscuro o translúcido para enfocar la acción.
+Debe incluir botón para cerrar.
+Debe permitir scroll interno si el formulario es largo.
+En escritorio debe ocupar un ancho grande, aproximadamente entre 60% y 70% del viewport.
+En pantallas pequeñas debe ocupar casi toda la pantalla.
+La tabla, búsqueda y filtros deben permanecer detrás del panel sin desplazarse verticalmente.
+Ejemplo conceptual de diseño:
+Pantalla principal de Emisión de Documentos
+-------------------------------------------------------------
+| Barra de opciones | Búsqueda | Filtros | Tabla de documentos |
+-------------------------------------------------------------
+                                      +-----------------------+
+                                      | Nuevo Documento       |
+                                      | Formulario            |
+                                      | Registrar / Cancelar  |
+                                      +-----------------------+
+6. Archivos involucrados
+Archivo
+Acción
+Detalle
+ActionDrawer.jsx
+Crear
+Nuevo componente contenedor del panel lateral.
+DocumentEmissionPage.jsx
+Modificar
+Usar ActionDrawer para renderizar NewDocumentPanel.
+NewDocumentPanel.jsx
+Mantener
+No modificar lógica de registro; solo se mostrará dentro del drawer.
+documentService.js
+No modificar
+No cambiar servicios existentes.
+Backend FastAPI
+No modificar
+No crear endpoints ni cambiar reglas de negocio.
+7. Cambios técnicos solicitados
+7.1 Crear ActionDrawer.jsx
+Crear un componente reutilizable para panel lateral. Debe cumplir con estas reglas:
+No debe contener lógica de negocio.
+Solo debe encargarse de estructura visual, overlay, botón cerrar y renderizar children.
+Debe aceptar size="large" para formularios largos como Nuevo Documento.
+Debe desmontarse o retornar null cuando isOpen sea false.
+Estructura esperada del componente:
+function ActionDrawer({ isOpen, title, subtitle, onClose, children, size = "normal" }) {
+  if (!isOpen) return null;
+  return (
+    <div>Overlay</div>
+    <aside>Panel lateral derecho con header, botón cerrar y contenido</aside>
+  );
+}
+export default ActionDrawer;
+7.2 Modificar DocumentEmissionPage.jsx
+Actualmente NewDocumentPanel se renderiza directamente en la página cuando showNewDocumentPanel es true. Debe cambiarse para que se renderice dentro de ActionDrawer.
+Antes, conceptualmente:
+{showNewDocumentPanel && (
+  <NewDocumentPanel ... />
+)}
+Después, conceptualmente:
+<ActionDrawer
+  isOpen={showNewDocumentPanel}
+  title="Nuevo Documento"
+  subtitle="Registra un documento administrativo con archivo principal."
+  size="large"
+  onClose={() => setShowNewDocumentPanel(false)}
+>
+  <NewDocumentPanel ... />
+</ActionDrawer>
+La lógica de onDocumentCreated debe mantenerse:
+onDocumentCreated={() => {
+  setShowNewDocumentPanel(false);
+  loadDocuments();
+}}
+7.3 Ajustar NewDocumentPanel solo si es necesario
+No cambiar la lógica de createDocument.
+No cambiar validaciones principales.
+Si el componente tiene margen superior mt-6, puede reducirse o eliminarse cuando esté dentro del drawer para evitar espacios innecesarios.
+Mantener botones Cancelar y Registrar documento.
+El botón Cancelar debe seguir llamando onClose.
+8. Qué NO debe hacer Antigravity
+No modificar backend.
+No crear nuevas tablas.
+No modificar endpoints.
+No cambiar la lógica de registro de documentos.
+No aplicar todavía el drawer a Ver Anexos, Seguimiento, Movimientos ni Firma Documento.
+No eliminar los componentes existentes.
+No rehacer el frontend completo.
+No cambiar autenticación ni rutas protegidas.
+9. Resultado esperado
+Al presionar “Nuevo”, aparece un panel lateral derecho con el formulario Nuevo Documento.
+La búsqueda, filtros y tabla se mantienen visualmente en su lugar detrás del panel.
+El panel puede cerrarse con botón de cerrar o Cancelar.
+Al registrar un documento, el panel se cierra y la tabla se recarga.
+El resto de opciones del menú continúan funcionando igual que antes.
+10. Pruebas obligatorias
+Iniciar sesión correctamente.
+Entrar a Emisión de Documentos.
+Presionar Nuevo y confirmar que se abre el panel lateral.
+Cerrar el panel con el botón cerrar.
+Volver a abrir Nuevo.
+Registrar un documento nuevo con archivo principal.
+Confirmar que el panel se cierra al registrar.
+Confirmar que la tabla se recarga y aparece el nuevo documento.
+Confirmar que Ver Documento funciona.
+Confirmar que Ver Anexos funciona.
+Confirmar que Seguimiento funciona.
+Confirmar que Movimientos funciona.
+Confirmar que Firma Documento funciona.
+11. Prompt listo para pegar en Antigravity IDE
+El siguiente texto puede copiarse directamente en Antigravity IDE:
+Implementa una mejora piloto de diseño en la pantalla Emisión de Documentos.
+Problema actual:
+El formulario Nuevo Documento se renderiza dentro de la misma página, entre la barra de opciones y los filtros/tabla. Esto desplaza la búsqueda, filtros y tabla hacia abajo y hace que la pantalla se vea desordenada.
+Objetivo:
+Rediseñar solo la opción “Nuevo” para que el formulario NewDocumentPanel.jsx se abra dentro de un panel lateral derecho moderno, sin mover la búsqueda, filtros ni tabla.
+Crear:
+frontend/src/pages/documents/emission/components/ActionDrawer.jsx
+Props del componente:
+- isOpen
+- title
+- subtitle
+- onClose
+- children
+- size: "normal" | "large"
+Comportamiento:
+- Si isOpen es false, no renderizar nada.
+- Si isOpen es true, mostrar overlay oscuro/transparente y panel lateral derecho.
+- El panel debe tener botón cerrar.
+- Debe permitir scroll interno.
+- Con size="large" debe ocupar ancho amplio en escritorio y casi toda la pantalla en móvil.
+Modificar:
+frontend/src/pages/documents/emission/DocumentEmissionPage.jsx
+Cambios:
+- Importar ActionDrawer.
+- Mantener showNewDocumentPanel y la lógica actual de Nuevo.
+- Ya no renderizar NewDocumentPanel directamente en la página.
+- Renderizar NewDocumentPanel dentro de ActionDrawer.
+- Mantener onDocumentCreated para cerrar el panel y recargar documentos.
+No modificar:
+- Backend.
+- Servicios.
+- Autenticación.
+- Ver Documento.
+- Ver Anexos.
+- Seguimiento.
+- Movimientos.
+- Firma Documento.
+- Lógica de creación del documento.
+Resultado esperado:
+Al presionar Nuevo, se abre un panel lateral derecho con el formulario. Al registrar, el panel se cierra y la tabla se recarga. Las demás funcionalidades siguen funcionando igual.
+12. Justificación académica
+Esta mejora moderniza la experiencia del usuario sin alterar la lógica documental. 
+El SGD oficial separa visualmente las acciones de la pantalla principal mediante ventanas o interfaces específicas. En la versión académica se propone un patrón más actual: un panel lateral derecho reutilizable. Esto mantiene la pantalla principal limpia, conserva la tabla visible y permite ejecutar acciones complejas sin interrumpir la consulta documental.

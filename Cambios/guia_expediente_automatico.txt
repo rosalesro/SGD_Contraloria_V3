@@ -1,0 +1,203 @@
+Guía técnica para Antigravity IDE
+Automatización del Número de Expediente en “+ Nuevo Documento”
+Sistema de Gestión Documental académico inspirado en el SGD de Contraloría
+Propósito del documento
+Este documento está preparado para entregarse a una IA dentro de Antigravity IDE. Describe el cambio requerido, el alcance, los archivos involucrados, las reglas de negocio, las pruebas esperadas y un prompt listo para copiar y pegar. No se busca reescribir todo el sistema, sino aplicar una mejora puntual al módulo “+ Nuevo”.
+1. Contexto de la mejora
+En el formulario actual de “+ Nuevo”, el usuario debe ingresar manualmente el Número de Expediente. Esto no es conveniente para un sistema documental, porque puede producir errores de digitación, formatos inconsistentes y duplicidad de expedientes.
+El sistema ya cuenta con generación automática de identificadores documentales como código correlativo, número de emisión, número de documento, nombre físico con UUID y hash SHA-256. Por coherencia con la trazabilidad del sistema, el Número de Expediente también debe ser controlado por el backend.
+La Referencia de Origen no debe automatizarse por ahora, porque puede representar un documento externo, un trámite previo, un oficio, una carta u otro antecedente documental. Por ello debe mantenerse como campo manual, opcional y editable.
+2. Problema actual
+El usuario escribe manualmente numero_expediente.
+No existe garantía suficiente de formato uniforme desde el frontend.
+Podrían registrarse expedientes duplicados si varios usuarios trabajan en paralelo.
+El campo puede quedar con valores poco institucionales, por ejemplo “001”.
+La trazabilidad se debilita porque un identificador institucional depende de entrada manual.
+3. Objetivo del cambio
+Automatizar la generación del Número de Expediente desde el backend al registrar un nuevo documento, usando un formato institucional único e incremental por año.
+Formato recomendado:
+EXP-0001-2026
+EXP-0002-2026
+EXP-0003-2026
+El año debe tomarse preferentemente de fecha_emision. Si por alguna razón fecha_emision no está disponible, puede usarse el año actual del servidor.
+4. Decisión funcional
+Campo
+Decisión
+Justificación
+numero_expediente
+Automático desde backend
+Debe ser único, institucional y no depender del usuario.
+referencia_origen
+Manual y opcional
+Puede provenir de un documento externo o trámite relacionado.
+codigo_correlativo
+Sin cambios
+Ya se genera automáticamente según el tipo documental.
+numero_emision
+Sin cambios
+Debe mantener la lógica existente.
+numero_documento
+Sin cambios
+Debe mantener la lógica existente.
+nombre_generado
+Sin cambios
+Debe seguir usando UUID para archivo físico.
+hash_sha256
+Sin cambios
+Debe seguir garantizando integridad del archivo.
+5. Alcance técnico de la mejora
+La mejora debe afectar únicamente la creación de documentos desde el formulario “+ Nuevo Documento” y el endpoint de creación de documentos. No debe modificar otros módulos ni romper funcionalidades ya implementadas.
+6. Archivos involucrados
+Frontend
+frontend/src/pages/documents/emission/components/NewDocumentPanel.jsx
+frontend/src/services/documentService.js
+Backend
+backend/app/presentation/api/routes/document_routes.py
+backend/app/application/use_cases o services relacionados con creación de documentos, si existen
+backend/app/infrastructure/repositories/document_repository.py
+backend/app/infrastructure/database/models/document_model.py, solo si es necesario verificar restricciones
+backend/app/presentation/api/schemas/document_schema.py o equivalente, si numero_expediente aparece como requerido
+7. Cambios requeridos en frontend
+7.1. NewDocumentPanel.jsx
+Quitar el input editable de numero_expediente.
+Reemplazarlo por un campo visual informativo o deshabilitado con el texto “Se generará automáticamente al registrar”.
+Agregar nota explicativa: “El número de expediente será generado automáticamente por el sistema para evitar duplicidad.”
+Eliminar numero_expediente del estado formData, o mantenerlo solo como dato visual sin enviarlo.
+Eliminar la validación que exige numero_expediente como obligatorio.
+No enviar numero_expediente dentro del payload que se pasa a createDocument().
+Mantener referencia_origen como input manual, opcional y editable.
+Actualizar la ayuda de referencia_origen: “Ingrese una referencia externa si el documento proviene de otro trámite o documento relacionado.”
+Diseño recomendado para el campo de expediente
+Mostrar una tarjeta o input deshabilitado con el texto: “Automático al guardar”. Debe quedar claro para el usuario que no debe escribir ese dato y que el sistema lo asignará al registrar el documento.
+7.2. documentService.js
+En createDocument(documentData), no agregar numero_expediente al FormData.
+Mantener fecha_emision, tipo_documento_id, asunto, destinatario_id, entidad_sujeta_control_id, tipo_asunto_id, responsable_unidad_id, responsable_expediente_id, estado_id, prioridad_id, archivo y referencia_origen si existe.
+No modificar los métodos de Ver Documento, Ver Anexos, Seguimiento, Movimientos o Firma.
+No enviar:
+formData.append("numero_expediente", documentData.numero_expediente);
+Mantener referencia_origen solo si existe:
+if (documentData.referencia_origen) {
+  formData.append("referencia_origen", documentData.referencia_origen);
+}
+8. Cambios requeridos en backend
+8.1. Endpoint POST /documents
+Ajustar el endpoint para que numero_expediente ya no sea un parámetro obligatorio recibido desde el cliente.
+El backend debe generar numero_expediente antes de guardar el documento.
+La respuesta del endpoint debe seguir devolviendo numero_expediente, pero ya generado por el sistema.
+No cambiar la lógica de carga de archivo, UUID ni hash SHA-256.
+8.2. Regla de generación del expediente
+Implementar una función de generación de expediente con formato:
+EXP-0001-2026
+EXP: prefijo fijo para expediente.
+0001: correlativo incremental de cuatro dígitos.
+2026: año de fecha_emision o año actual del servidor.
+El correlativo debe ser independiente del codigo_correlativo del documento.
+Debe ser incremental por año.
+Debe evitar duplicados.
+Ejemplo de lógica conceptual:
+1. Obtener año = fecha_emision.year.
+2. Buscar el último numero_expediente que coincida con EXP-%-{año}.
+3. Extraer el número correlativo.
+4. Incrementar en 1.
+5. Formatear con cuatro dígitos.
+6. Guardar como EXP-000X-AÑO.
+8.3. Repositorio / consulta de último correlativo
+Agregar o reutilizar una función en el repositorio para obtener el último expediente del año.
+La consulta debe ordenar correctamente por número correlativo o fecha de creación.
+Debe ignorar expedientes antiguos con formatos manuales, si existen, o manejarlos de forma segura.
+Si hay documentos antiguos con formatos como “001” o “EXP-API-001”, no intentar corregirlos automáticamente en esta mejora.
+Importante
+No realizar migración de datos antiguos. La nueva regla debe aplicarse a documentos creados desde ahora. Los expedientes antiguos pueden mantenerse para no introducir riesgos innecesarios.
+9. Restricción de unicidad recomendada
+Si la base de datos todavía no tiene una restricción unique para numero_expediente, se recomienda evaluar agregarla en una migración controlada. Sin embargo, si existen registros antiguos duplicados o con formatos no normalizados, primero se debe revisar la data antes de aplicar la restricción.
+Opción segura inmediata: generar desde backend y validar que no exista antes de guardar.
+Opción robusta futura: unique constraint sobre numero_expediente cuando la data esté limpia.
+No aplicar una migración destructiva sin revisar datos existentes.
+10. Qué NO debe modificar Antigravity
+No cambiar codigo_correlativo.
+No cambiar numero_emision.
+No cambiar numero_documento.
+No cambiar el uso de UUID para nombre físico del archivo.
+No cambiar el cálculo de hash SHA-256.
+No cambiar autenticación JWT.
+No cambiar Ver Documento.
+No cambiar Ver Anexos.
+No cambiar Seguimiento.
+No cambiar Movimientos.
+No cambiar Firma Documento.
+No implementar Editar Documento.
+No implementar Anular Documento.
+No implementar Subir Anexo desde frontend.
+No agregar nuevas tablas salvo que sea estrictamente necesario.
+11. Resultado esperado
+El formulario “+ Nuevo Documento” ya no permite escribir manualmente el Número de Expediente.
+El usuario ve un texto informativo indicando que el expediente se generará automáticamente.
+Al registrar el documento, el backend genera un numero_expediente único, por ejemplo EXP-0005-2026.
+La tabla de documentos muestra el expediente generado automáticamente.
+La Referencia de Origen sigue siendo opcional y manual.
+El flujo de creación del documento sigue funcionando con archivo principal, UUID y hash SHA-256.
+12. Pruebas que debe pasar
+1. Iniciar sesión correctamente.
+2. Entrar a Emisión de Documentos.
+3. Presionar + Nuevo.
+4. Verificar que Número de Expediente ya no sea editable.
+5. Verificar que aparece la nota de generación automática.
+6. Registrar un documento nuevo con archivo principal.
+7. Confirmar que el backend responde con numero_expediente generado.
+8. Confirmar que la tabla muestra el expediente generado.
+9. Registrar un segundo documento y confirmar que el correlativo aumenta.
+10. Probar con fecha_emision de otro año si el sistema lo permite.
+11. Confirmar que referencia_origen puede quedar vacía.
+12. Confirmar que referencia_origen puede llenarse manualmente.
+13. Confirmar que Ver Documento sigue funcionando.
+14. Confirmar que Ver Anexos, Seguimiento, Movimientos y Firma siguen funcionando.
+13. Prompt listo para pegar en Antigravity IDE
+Implementa la siguiente mejora puntual en el proyecto SGD:
+Mejora: Automatizar la generación del Número de Expediente en el formulario + Nuevo Documento.
+Contexto:
+Actualmente el formulario Nuevo Documento solicita al usuario ingresar manualmente numero_expediente. Esto puede generar duplicados, errores de formato e inconsistencias. El número de expediente debe ser generado por el backend para asegurar unicidad y trazabilidad.
+Regla:
+El backend debe generar numero_expediente automáticamente con formato EXP-0001-2026, incremental por año. El año debe tomarse de fecha_emision, o del año actual del servidor si no existe fecha_emision.
+Frontend:
+1. En NewDocumentPanel.jsx, quitar el input editable de numero_expediente.
+2. Mostrar un campo informativo/deshabilitado con el texto: “Se generará automáticamente al registrar”.
+3. Agregar nota: “El número de expediente será generado automáticamente por el sistema para evitar duplicidad.”
+4. Eliminar numero_expediente del estado formData o mantenerlo solo como visual sin enviarlo.
+5. Eliminar validación de numero_expediente como campo obligatorio.
+6. No enviar numero_expediente en FormData desde documentService.js.
+7. Mantener referencia_origen como campo manual, opcional y editable.
+8. Actualizar texto de ayuda de referencia_origen: “Ingrese una referencia externa si el documento proviene de otro trámite o documento relacionado.”
+Backend:
+1. Ajustar POST /documents para que numero_expediente no sea requerido desde el cliente.
+2. Generar numero_expediente en backend antes de guardar el documento.
+3. Asegurar que el expediente generado no se duplique.
+4. Mantener el campo numero_expediente en la tabla documents.
+5. Mantener la respuesta incluyendo numero_expediente generado.
+6. No modificar codigo_correlativo, numero_emision, numero_documento, UUID de archivo ni hash SHA-256.
+No modificar:
+- Login
+- Dashboard
+- Ver Documento
+- Ver Anexos
+- Seguimiento
+- Movimientos
+- Firma Documento
+- Editar Documento
+- Anular Documento
+- Subir Anexo desde frontend
+Resultado esperado:
+Al registrar un nuevo documento, el usuario no escribe el número de expediente. El backend genera automáticamente un expediente único como EXP-0005-2026. La tabla muestra ese expediente generado y las demás funciones siguen funcionando.
+Pruebas:
+- Crear un documento nuevo y confirmar expediente automático.
+- Crear un segundo documento y confirmar incremento del correlativo.
+- Confirmar que referencia_origen es opcional.
+- Confirmar que Ver Documento, Ver Anexos, Seguimiento, Movimientos y Firma no se rompen.
+14. Criterios de aceptación
+El usuario no puede editar manualmente el número de expediente en + Nuevo.
+El backend genera el expediente automáticamente.
+El formato del expediente es consistente: EXP-0001-YYYY.
+No se generan expedientes duplicados.
+La tabla muestra el expediente generado.
+Los documentos antiguos no son modificados automáticamente.
+Referencia de Origen sigue siendo opcional.
+No se rompe ninguna funcionalidad existente.

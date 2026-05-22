@@ -60,6 +60,16 @@ class DocumentRepository:
             .first()
         )
 
+    def get_last_expediente_by_year(self, year: int) -> str | None:
+        prefix = f"EXP-%-{year}"
+        last_doc = (
+            self.db.query(DocumentModel)
+            .filter(DocumentModel.numero_expediente.like(prefix))
+            .order_by(DocumentModel.numero_expediente.desc())
+            .first()
+        )
+        return last_doc.numero_expediente if last_doc else None
+
     def count_documents_by_type_and_year(
         self,
         document_type_id: int,
@@ -84,6 +94,7 @@ class DocumentRepository:
         destinatario_id: int | None = None,
         entidad_sujeta_control_id: int | None = None,
         tipo_asunto_id: int | None = None,
+        referencia_origen: str | None = None,
         fecha_desde: date | None = None,
         fecha_hasta: date | None = None,
     ) -> list[DocumentModel]:
@@ -133,6 +144,9 @@ class DocumentRepository:
 
         if tipo_asunto_id is not None:
             query = query.filter(DocumentModel.tipo_asunto_id == tipo_asunto_id)
+
+        if referencia_origen:
+            query = query.filter(DocumentModel.referencia_origen.ilike(f"%{referencia_origen}%"))
 
         if fecha_desde is not None:
             query = query.filter(DocumentModel.fecha_emision >= fecha_desde)

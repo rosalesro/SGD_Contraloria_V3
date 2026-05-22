@@ -1,0 +1,194 @@
+Guía para Antigravity IDE
+Rediseño de la opción “Ver Anexos” usando ActionDrawer
+Sistema de Gestión Documental - Módulo Emisión de Documentos Administrativos
+Objetivo: aplicar el nuevo patrón visual probado en “+ Nuevo” a la opción “Ver Anexos”, sin modificar backend ni romper funcionalidad existente.
+Tipo de cambio
+Rediseño frontend / UX
+Alcance
+Solo opción “Ver Anexos”
+Patrón visual
+ActionDrawer lateral derecho
+Backend
+No modificar
+1. Contexto del cambio
+Situación actual: 
+la pantalla “Emisión de Documentos Administrativos” ya cuenta con el rediseño de la opción “+ Nuevo” usando un panel lateral derecho. Ese diseño fue aprobado visualmente. Ahora se debe aplicar el mismo criterio de experiencia de usuario a la opción “Ver Anexos”, pero solo como segundo piloto, sin aplicar todavía el rediseño a todas las opciones.
+Referencia funcional: 
+en el manual oficial del SGD, “Ver Anexos” es una opción separada que permite visualizar documentos anexos del documento seleccionado. El flujo oficial consiste en buscar, seleccionar el documento, abrir la opción “Ver Anexos” y visualizar la relación de anexos en una ventana específica. Nuestra mejora mantiene esa separación funcional, pero usando un diseño moderno basado en panel lateral.
+2. Problema actual
+El panel de anexos aparece dentro del flujo vertical de la página principal.
+Al abrir “Ver Anexos”, el contenido se inserta entre la barra de opciones y la zona de búsqueda/filtros o en el cuerpo principal de la página.
+Esto hace que la pantalla crezca verticalmente y se sienta menos ordenada.
+La búsqueda, los filtros y la tabla pierden protagonismo cuando se abre un módulo de acción.
+3. Objetivo
+Implementar el rediseño de “Ver Anexos” usando el componente reutilizable ActionDrawer, de modo que los anexos se muestren en un panel lateral derecho sin desplazar la búsqueda, los filtros ni la tabla principal.
+4. Alcance exacto
+Elemento
+Decisión
+Detalle
+Ver Anexos
+Rediseñar
+Abrir dentro de ActionDrawer.
+AnnexPanel.jsx
+Reutilizar
+No eliminar. Puede ajustarse para verse mejor dentro del drawer.
+ActionDrawer.jsx
+Reutilizar
+Usar el mismo componente creado para “+ Nuevo”.
+Nuevo Documento
+No modificar
+Debe seguir funcionando como ya fue aprobado.
+Seguimiento
+No modificar
+Debe seguir funcionando igual.
+Movimientos
+No modificar
+Debe seguir funcionando igual.
+Firma Documento
+No modificar
+Debe seguir funcionando igual.
+Backend
+No modificar
+No crear endpoints ni tablas nuevas.
+5. Comportamiento esperado
+El usuario ingresa a Emisión de Documentos.
+El usuario selecciona una fila de la tabla.
+El usuario presiona “Ver Anexos”.
+El sistema carga los anexos del documento seleccionado mediante la lógica ya existente.
+Se abre un panel lateral derecho con el título “Anexos del documento”.
+La tabla, búsqueda y filtros permanecen detrás del panel, sin moverse ni desplazarse verticalmente.
+El usuario puede abrir anexos desde el panel.
+El usuario puede cerrar el panel y volver a la tabla principal.
+6. Archivos involucrados
+6.1. Archivos a modificar
+frontend/src/pages/documents/emission/DocumentEmissionPage.jsx
+frontend/src/pages/documents/emission/components/AnnexPanel.jsx
+6.2. Archivo a reutilizar
+frontend/src/pages/documents/emission/components/ActionDrawer.jsx
+6.3. Archivos que NO deben modificarse
+backend/*
+frontend/src/services/documentService.js, salvo que exista un error real.
+frontend/src/services/catalogService.js
+frontend/src/pages/documents/emission/components/NewDocumentPanel.jsx
+frontend/src/pages/documents/emission/components/MovementPanel.jsx
+frontend/src/pages/documents/emission/components/SignaturePanel.jsx
+frontend/src/pages/documents/emission/components/TrackingPanel.jsx
+7. Instrucciones técnicas para Antigravity
+7.1. Reutilizar ActionDrawer
+No crear otro drawer. 
+Debe reutilizarse el componente ActionDrawer creado para el rediseño de “+ Nuevo”. Si ActionDrawer acepta props como isOpen, title, subtitle, onClose, children y size, usar esas mismas props.
+<ActionDrawer
+  isOpen={showAnnexPanel}
+  title="Anexos del documento"
+  subtitle={selectedDocument ? `${selectedDocument.codigo_correlativo} — ${selectedDocument.numero_expediente}` : ""}
+  onClose={() => setShowAnnexPanel(false)}
+  size="normal"
+>
+  <AnnexPanel ... />
+</ActionDrawer>
+7.2. Cambiar renderizado de AnnexPanel
+Antes: 
+AnnexPanel se renderizaba directamente dentro del cuerpo de DocumentEmissionPage.jsx.
+Después: 
+AnnexPanel debe renderizarse dentro de ActionDrawer.
+La lógica de carga de anexos debe mantenerse igual: 
+handleViewAnnexes debe seguir validando documento seleccionado, cargar anexos con getDocumentAnnexes(selectedDocument.id), establecer annexes y abrir el panel.
+// Mantener idea general:
+const handleViewAnnexes = async () => {
+  if (!selectedDocument) {
+    alert("Primero selecciona un documento de la tabla.");
+    return;
+  }
+  setIsLoadingAnnexes(true);
+  setErrorMessage("");
+  setShowAnnexPanel(true);
+  setShowTrackingPanel(false);
+  setShowMovementPanel(false);
+  setShowSignaturePanel(false);
+  try {
+    const data = await getDocumentAnnexes(selectedDocument.id);
+    setAnnexes(data);
+  } finally {
+    setIsLoadingAnnexes(false);
+  }
+};
+7.3. Ajustar AnnexPanel para vivir dentro del drawer
+Como ActionDrawer ya tendrá encabezado y botón cerrar, AnnexPanel puede simplificarse. 
+Evitar encabezados duplicados si se ven repetidos visualmente. El panel interno debe enfocarse en el contenido: resumen del documento, botón para abrir documento principal, lista de anexos y botón para abrir cada anexo.
+Contenido recomendado dentro de AnnexPanel:
+Resumen del documento seleccionado: código, expediente, tipo, asunto.
+Botón “Abrir documento principal” usando onOpenDocument si se decide pasarlo como prop.
+Lista de anexos con nombre original, extensión, tamaño, fecha de carga y botón “Abrir”.
+Mensaje claro si no existen anexos.
+Estado de carga “Cargando anexos...” cuando isLoadingAnnexes sea true.
+7.4. Opcional recomendado: permitir abrir documento principal desde Anexos
+Mejora opcional dentro del mismo cambio: 
+pasar onOpenDocument a AnnexPanel para que el usuario pueda abrir el archivo principal desde el panel de anexos, tal como el manual oficial permite acceder al documento emitido desde la ventana de anexos.
+<AnnexPanel
+  selectedDocument={selectedDocument}
+  annexes={annexes}
+  isLoadingAnnexes={isLoadingAnnexes}
+  isOpeningFile={isOpeningFile}
+  onOpenAnnex={handleOpenAnnex}
+  onOpenDocument={handleViewDocument}
+/>
+8. Diseño visual sugerido para Ver Anexos
+Usar ActionDrawer con size="normal" o size="medium" si existe.
+Ancho sugerido en escritorio: 480px a 560px.
+En pantallas pequeñas: ocupar casi todo el ancho.
+Mantener scroll interno dentro del drawer.
+Usar tarjetas pequeñas para mostrar resumen del documento.
+Usar tabla compacta o lista tipo cards para los anexos.
+Evitar que el panel de anexos empuje la tabla principal hacia abajo.
+9. Qué NO debe hacer Antigravity
+No rediseñar todavía Seguimiento, Movimientos ni Firma Documento.
+No mover Nuevo Documento; ya está aprobado con ActionDrawer.
+No modificar backend.
+No crear nuevos endpoints.
+No eliminar AnnexPanel.jsx.
+No cambiar la lógica de getDocumentAnnexes ni getDocumentAnnexFile.
+No implementar todavía “Subir Anexo”.
+No cambiar la estructura de base de datos.
+10. Criterios de aceptación
+Al presionar Ver Anexos, se abre un panel lateral derecho.
+La búsqueda, filtros y tabla no se desplazan verticalmente.
+El panel muestra el documento seleccionado.
+El panel lista los anexos existentes.
+Si no hay anexos, muestra un mensaje claro.
+Se puede abrir un anexo desde el panel.
+Se puede cerrar el panel sin perder la tabla principal.
+Nuevo Documento sigue abriendo en su ActionDrawer.
+Ver Documento sigue funcionando.
+Seguimiento, Movimientos y Firma Documento siguen funcionando como antes.
+11. Pruebas manuales obligatorias
+Iniciar sesión.
+Entrar a Emisión de Documentos.
+Seleccionar un documento con anexos.
+Presionar Ver Anexos.
+Confirmar que se abre el drawer lateral.
+Abrir un anexo.
+Cerrar el drawer.
+Seleccionar un documento sin anexos.
+Presionar Ver Anexos y confirmar mensaje de “sin anexos”.
+Probar Nuevo Documento para confirmar que no se rompió.
+Probar Seguimiento, Movimientos y Firma Documento para confirmar que no se rompieron.
+12. Prompt listo para pegar en Antigravity IDE
+Implementa una mejora piloto de diseño en el módulo Emisión de Documentos: rediseñar SOLO la opción “Ver Anexos” usando el componente ActionDrawer ya creado para “+ Nuevo”.
+Contexto:
+Actualmente “+ Nuevo” ya se abre en un panel lateral derecho y fue aprobado. Ahora quiero aplicar el mismo patrón visual únicamente a “Ver Anexos”. No rediseñes todavía Seguimiento, Movimientos ni Firma Documento.
+Objetivo:
+Cuando el usuario seleccione un documento y presione “Ver Anexos”, los anexos deben mostrarse en un panel lateral derecho, sin insertar el panel dentro del flujo vertical de la página y sin desplazar búsqueda, filtros ni tabla.
+Instrucciones:
+1. Reutiliza frontend/src/pages/documents/emission/components/ActionDrawer.jsx.
+2. Modifica DocumentEmissionPage.jsx para renderizar AnnexPanel dentro de ActionDrawer.
+3. Mantén la lógica existente de handleViewAnnexes, getDocumentAnnexes y handleOpenAnnex.
+4. Si es necesario, ajusta AnnexPanel.jsx para que se vea bien dentro del drawer y no duplique encabezados.
+5. Opcional recomendado: agrega dentro del panel un botón “Abrir documento principal” usando la lógica existente handleViewDocument.
+6. No modifiques backend.
+7. No implementes todavía Subir Anexo.
+8. No cambies servicios salvo que sea estrictamente necesario.
+9. No rompas Nuevo Documento, Ver Documento, Seguimiento, Movimientos ni Firma Documento.
+Resultado esperado:
+Ver Anexos se abre en un drawer lateral moderno. La pantalla principal queda limpia y mantiene visibles búsqueda, filtros y tabla detrás del panel.
+13. Justificación académica
+Esta mejora se justifica porque el SGD oficial trata “Ver Anexos” como una acción independiente sobre un documento seleccionado, abriendo una ventana de documentos anexos. En la versión académica modernizada, se mantiene la separación funcional del proceso, pero se reemplaza la ventana tradicional por un panel lateral moderno, más limpio y consistente con interfaces web actuales.

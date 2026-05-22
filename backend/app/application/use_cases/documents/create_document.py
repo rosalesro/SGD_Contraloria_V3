@@ -14,7 +14,6 @@ from app.infrastructure.storage.local_file_storage_service import (
 class CreateDocumentInput:
     fecha_emision: date
     tipo_documento_id: int
-    numero_expediente: str
     referencia_origen: str | None
     asunto: str
     destinatario_id: int
@@ -73,12 +72,13 @@ class CreateDocumentUseCase:
 
         numero_emision = self._generate_emission_number(codigo_correlativo)
         numero_documento = self._generate_document_number(codigo_correlativo)
+        numero_expediente = self._generate_expediente_number(document_input.fecha_emision.year)
 
         document = DocumentModel(
             codigo_correlativo=codigo_correlativo,
             numero_emision=numero_emision,
             numero_documento=numero_documento,
-            numero_expediente=document_input.numero_expediente,
+            numero_expediente=numero_expediente,
             referencia_origen=document_input.referencia_origen,
             fecha_emision=document_input.fecha_emision,
             tipo_documento_id=document_input.tipo_documento_id,
@@ -135,3 +135,18 @@ class CreateDocumentUseCase:
 
     def _generate_document_number(self, codigo_correlativo: str) -> str:
         return f"DOC-{codigo_correlativo}"
+
+    def _generate_expediente_number(self, year: int) -> str:
+        last_expediente = self.document_repository.get_last_expediente_by_year(year)
+        if not last_expediente:
+            return f"EXP-0001-{year}"
+        
+        try:
+            parts = last_expediente.split('-')
+            if len(parts) == 3:
+                num = int(parts[1])
+                return f"EXP-{num + 1:04d}-{year}"
+        except ValueError:
+            pass
+            
+        return f"EXP-0001-{year}"
