@@ -41,7 +41,7 @@ DOCUMENT_TYPES = [
 
 DOCUMENT_STATUSES = [
     {
-        "name": "Borrador",
+        "name": "En Proyecto",
         "description": "Documento en proceso de elaboración.",
     },
     {

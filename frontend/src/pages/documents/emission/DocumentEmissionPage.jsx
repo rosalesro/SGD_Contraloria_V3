@@ -23,13 +23,17 @@ import {
 
 import AnnexPanel from "./components/AnnexPanel.jsx";
 import DocumentFilterPanel from "./components/DocumentFilterPanel.jsx";
+import DocumentResultsModal from "./components/DocumentResultsModal.jsx";
+import DocumentResultsSummary from "./components/DocumentResultsSummary.jsx";
 import DocumentSearchPanel from "./components/DocumentSearchPanel.jsx";
 import DocumentSelectedBanner from "./components/DocumentSelectedBanner.jsx";
 import DocumentTable from "./components/DocumentTable.jsx";
 import DocumentToolbar from "./components/DocumentToolbar.jsx";
 import DocumentViewerModal from "./components/DocumentViewerModal.jsx";
+import EditDocumentPanel from "./components/EditDocumentPanel.jsx";
 import MovementPanel from "./components/MovementPanel.jsx";
 import NewDocumentPanel from "./components/NewDocumentPanel.jsx";
+import PendingDocumentsCard from "./components/PendingDocumentsCard.jsx";
 import SignaturePanel from "./components/SignaturePanel.jsx";
 import TrackingPanel from "./components/TrackingPanel.jsx";
 import ActionDrawer from "./components/ActionDrawer.jsx";
@@ -49,6 +53,7 @@ function DocumentEmissionPage() {
   const [organizationalUnits, setOrganizationalUnits] = useState([]);
 
   const [showNewDocumentPanel, setShowNewDocumentPanel] = useState(false);
+  const [showEditDocumentPanel, setShowEditDocumentPanel] = useState(false);
 
   const [annexes, setAnnexes] = useState([]);
   const [showAnnexPanel, setShowAnnexPanel] = useState(false);
@@ -64,6 +69,7 @@ function DocumentEmissionPage() {
 
   const [signatures, setSignatures] = useState([]);
   const [showSignaturePanel, setShowSignaturePanel] = useState(false);
+  const [showResultsModal, setShowResultsModal] = useState(false);
   const [showTrackingPanel, setShowTrackingPanel] = useState(false);
   const [signatureForm, setSignatureForm] = useState({
     estado_firma: "Firmado",
@@ -105,6 +111,39 @@ function DocumentEmissionPage() {
     loadCatalogs();
     loadDocuments();
   }, []);
+
+  const pendingDocumentsCount = documents.filter(
+    (document) => document.estado?.toLowerCase() === "en proyecto"
+  ).length;
+
+  const handleViewPendingDocuments = () => {
+    const projectStatus = statuses.find(
+      (status) => status.name?.toLowerCase() === "en proyecto"
+    );
+
+    if (!projectStatus) {
+      setErrorMessage("No se encontró el estado En Proyecto en los catálogos.");
+      return;
+    }
+
+    const pendingFilters = {
+      numero_emision: "",
+      numero_documento: "",
+      numero_expediente: "",
+      asunto: "",
+      estado_id: String(projectStatus.id),
+      prioridad_id: "",
+      tipo_documento_id: "",
+      fecha_desde: "",
+      fecha_hasta: "",
+      destinatario_id: "",
+      tipo_asunto_id: "",
+      referencia_origen: "",
+    };
+
+    setFilters(pendingFilters);
+    loadDocuments(pendingFilters);
+  };
 
   const loadCatalogs = async () => {
     setIsLoadingCatalogs(true);
@@ -164,6 +203,7 @@ function DocumentEmissionPage() {
   const clearSelectedDocumentPanels = () => {
     setSelectedDocument(null);
     setShowNewDocumentPanel(false);
+    setShowEditDocumentPanel(false);
 
     setShowAnnexPanel(false);
     setAnnexes([]);
@@ -179,6 +219,7 @@ function DocumentEmissionPage() {
   const handleSelectDocument = (document) => {
     setSelectedDocument(document);
     setShowNewDocumentPanel(false);
+    setShowEditDocumentPanel(false);
 
     setShowAnnexPanel(false);
     setAnnexes([]);
@@ -193,6 +234,7 @@ function DocumentEmissionPage() {
 
   const handleShowNewDocumentPanel = () => {
     setShowNewDocumentPanel(true);
+    setShowEditDocumentPanel(false);
     setSelectedDocument(null);
 
     setShowAnnexPanel(false);
@@ -250,8 +292,12 @@ function DocumentEmissionPage() {
   };
 
   const handleViewDocument = async () => {
-    if (!selectedDocument) {
-      alert("Primero selecciona un documento de la tabla.");
+    if (!selectedDocument) return;
+
+    // Check if it has a principal file
+    const hasPrincipalFile = selectedDocument.archivos_anexos?.some(f => f.es_principal && f.activo);
+    if (!hasPrincipalFile && selectedDocument.estado?.name === "En Proyecto") {
+      setErrorMessage("Este documento aún no tiene archivo principal cargado.");
       return;
     }
 
@@ -307,6 +353,7 @@ function DocumentEmissionPage() {
     setErrorMessage("");
     setShowAnnexPanel(true);
     setShowNewDocumentPanel(false);
+    setShowEditDocumentPanel(false);
     setShowMovementPanel(false);
     setShowSignaturePanel(false);
     setShowTrackingPanel(false);
@@ -354,6 +401,7 @@ function DocumentEmissionPage() {
     setErrorMessage("");
     setShowMovementPanel(true);
     setShowNewDocumentPanel(false);
+    setShowEditDocumentPanel(false);
     setShowAnnexPanel(false);
     setShowSignaturePanel(false);
     setShowTrackingPanel(false);
@@ -437,6 +485,7 @@ function DocumentEmissionPage() {
     setErrorMessage("");
     setShowSignaturePanel(true);
     setShowAnnexPanel(false);
+    setShowEditDocumentPanel(false);
     setShowMovementPanel(false);
     setShowTrackingPanel(false);
 
@@ -512,6 +561,7 @@ function DocumentEmissionPage() {
     setErrorMessage("");
     setShowTrackingPanel(true);
     setShowNewDocumentPanel(false);
+    setShowEditDocumentPanel(false);
     setShowAnnexPanel(false);
     setShowMovementPanel(false);
     setShowSignaturePanel(false);
@@ -541,15 +591,31 @@ function DocumentEmissionPage() {
     if (action === "Nuevo") {
       handleShowNewDocumentPanel();
       return;
+    } else if (action === "Editar") {
+      if (!selectedDocument) {
+        setErrorMessage("Primero selecciona un documento de la tabla.");
+        return;
+      }
+
+      if (selectedDocument.estado?.toLowerCase() !== "en proyecto") {
+        setErrorMessage("Solo se pueden editar documentos en estado En Proyecto.");
+        return;
+      }
+
+      setShowEditDocumentPanel(true);
+      setShowNewDocumentPanel(false);
+      setShowAnnexPanel(false);
+      setShowMovementPanel(false);
+      setShowSignaturePanel(false);
+      setShowTrackingPanel(false);
+      return;
+    } else if (action === "Ver Anexos") {
+      handleViewAnnexes();
+      return;
     }
 
     if (action === "Ver Documento") {
       handleViewDocument();
-      return;
-    }
-
-    if (action === "Ver Anexos") {
-      handleViewAnnexes();
       return;
     }
 
@@ -625,12 +691,19 @@ function DocumentEmissionPage() {
             isLoadingAnnexes={isLoadingAnnexes}
             isLoadingMovements={isLoadingMovements}
             isLoadingSignatures={isLoadingSignatures}
+            selectedDocument={selectedDocument}
           />
           <DocumentSelectedBanner
             selectedDocument={selectedDocument}
             onClearSelection={clearSelectedDocumentPanels}
           />
         </div>
+
+        <PendingDocumentsCard
+          pendingCount={pendingDocumentsCount}
+          onViewPending={handleViewPendingDocuments}
+          isLoadingDocuments={isLoadingDocuments}
+        />
 
         {/* Error message */}
         {errorMessage && (
@@ -664,6 +737,37 @@ function DocumentEmissionPage() {
               loadDocuments();
             }}
           />
+        </ActionDrawer>
+
+        {/* Action Drawer for Edit Document */}
+        <ActionDrawer
+          isOpen={showEditDocumentPanel}
+          title="Editar documento"
+          subtitle={
+            selectedDocument
+              ? `${selectedDocument.codigo_correlativo} — ${selectedDocument.numero_expediente}`
+              : ""
+          }
+          size="large"
+          onClose={() => setShowEditDocumentPanel(false)}
+        >
+          {selectedDocument && (
+            <EditDocumentPanel
+              selectedDocument={selectedDocument}
+              documentTypes={documentTypes}
+              statuses={statuses}
+              priorities={priorities}
+              recipients={recipients}
+              controlledEntities={controlledEntities}
+              subjectTypes={subjectTypes}
+              organizationalUnits={organizationalUnits}
+              onClose={() => setShowEditDocumentPanel(false)}
+              onDocumentUpdated={() => {
+                setShowEditDocumentPanel(false);
+                loadDocuments();
+              }}
+            />
+          )}
         </ActionDrawer>
 
         {/* Action Drawer for Annexes */}
@@ -764,13 +868,35 @@ function DocumentEmissionPage() {
           />
         </div>
 
-        {/* Results table */}
+        {/* Document Results Summary */}
+        <DocumentResultsSummary
+          documentsCount={documents.length}
+          selectedDocument={selectedDocument}
+          isLoadingDocuments={isLoadingDocuments}
+          onOpenResults={() => setShowResultsModal(true)}
+        />
+
+        {/* Document Table */}
         <DocumentTable
           documents={documents}
           selectedDocument={selectedDocument}
           isLoadingDocuments={isLoadingDocuments}
-          errorMessage={""}
+          errorMessage={errorMessage}
           onSelectDocument={handleSelectDocument}
+        />
+
+        {/* Results Modal */}
+        <DocumentResultsModal
+          isOpen={showResultsModal}
+          onClose={() => setShowResultsModal(false)}
+          documents={documents}
+          selectedDocument={selectedDocument}
+          isLoadingDocuments={isLoadingDocuments}
+          errorMessage={""}
+          onSelectDocument={(document) => {
+            handleSelectDocument(document);
+            setShowResultsModal(false);
+          }}
         />
       </section>
 

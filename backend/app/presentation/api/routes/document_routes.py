@@ -10,8 +10,14 @@ from app.application.use_cases.documents.create_document import (
     CreateDocumentInput,
     CreateDocumentUseCase,
 )
+from app.application.use_cases.documents.update_document import (
+    UpdateDocumentInput,
+    UpdateDocumentUseCase,
+)
 from app.infrastructure.database.models.document_file_model import DocumentFileModel
 from app.infrastructure.database.models.document_model import DocumentModel
+from app.infrastructure.database.models.document_status_model import DocumentStatusModel
+from app.infrastructure.database.models.priority_model import PriorityModel
 from app.infrastructure.database.models.document_movement_model import DocumentMovementModel
 from app.infrastructure.database.models.document_signature_model import DocumentSignatureModel
 from app.infrastructure.database.models.user_model import UserModel
@@ -49,29 +55,35 @@ async def create_document(
     fecha_emision: date = Form(...),
     tipo_documento_id: int = Form(...),
     referencia_origen: str | None = Form(None),
-    asunto: str = Form(...),
-    destinatario_id: int = Form(...),
-    entidad_sujeta_control_id: int = Form(...),
-    tipo_asunto_id: int = Form(...),
-    responsable_unidad_id: int = Form(...),
-    responsable_expediente_id: int = Form(...),
-    estado_id: int = Form(...),
-    prioridad_id: int = Form(...),
-    archivo: UploadFile = File(...),
+    asunto: str | None = Form(None),
+    destinatario_id: int | None = Form(None),
+    entidad_sujeta_control_id: int | None = Form(None),
+    tipo_asunto_id: int | None = Form(None),
+    responsable_unidad_id: int | None = Form(None),
+    archivo: UploadFile | None = File(None),
     current_user: UserModel = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> CreateDocumentResponse:
     try:
-        if archivo.content_type != "application/pdf":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Solo se permite cargar documentos en formato PDF.",
-            )
+        if archivo is not None:
+            if archivo.content_type != "application/pdf":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Solo se permite cargar documentos en formato PDF.",
+                )
 
-        file_content = await archivo.read()
+            file_content = await archivo.read()
 
-        if not archivo.filename:
-            raise ValueError("El archivo debe tener un nombre válido.")
+            if not archivo.filename:
+                raise ValueError("El archivo debe tener un nombre válido.")
+        else:
+            file_content = None
+
+        estado = db.query(DocumentStatusModel).filter(DocumentStatusModel.name == "En Proyecto").first()
+        estado_id = estado.id if estado else 1
+
+        prioridad = db.query(PriorityModel).filter(PriorityModel.name == "Normal").first()
+        prioridad_id = prioridad.id if prioridad else 2
 
         document_repository = DocumentRepository(db)
         storage_service = LocalFileStorageService()
@@ -94,10 +106,10 @@ async def create_document(
                 entidad_sujeta_control_id=entidad_sujeta_control_id,
                 tipo_asunto_id=tipo_asunto_id,
                 responsable_unidad_id=responsable_unidad_id,
-                responsable_expediente_id=responsable_expediente_id,
+                responsable_expediente_id=current_user.id,
                 estado_id=estado_id,
                 prioridad_id=prioridad_id,
-                nombre_archivo_original=archivo.filename,
+                nombre_archivo_original=archivo.filename if archivo else None,
                 contenido_archivo=file_content,
             )
         )
@@ -113,6 +125,115 @@ async def create_document(
             nombre_original=created_document.nombre_original,
             nombre_generado=created_document.nombre_generado,
             hash_sha256=created_document.hash_sha256,
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        ) from error
+
+
+@router.patch(
+    "/{document_id}",
+    response_model=DocumentDetailResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def update_document(
+    document_id: int,
+    referencia_origen: str | None = Form(None),
+    asunto: str | None = Form(None),
+    destinatario_id: int | None = Form(None),
+    entidad_sujeta_control_id: int | None = Form(None),
+    tipo_asunto_id: int | None = Form(None),
+    responsable_unidad_id: int | None = Form(None),
+    estado_id: int | None = Form(None),
+    prioridad_id: int | None = Form(None),
+    archivo: UploadFile | None = File(None),
+    current_user: UserModel = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> DocumentDetailResponse:
+    try:
+        document_repository = DocumentRepository(db)
+        existing_document = document_repository.get_document_by_id(document_id)
+        if not existing_document:
+            raise HTTPException(status_code=404, detail="Documento no encontrado.")
+
+        # Determine target state
+        target_estado_id = estado_id if estado_id is not None else existing_document.estado_id
+        target_estado = db.query(DocumentStatusModel).filter(DocumentStatusModel.id == target_estado_id).first()
+        target_state_name = target_estado.name if target_estado else ""
+
+        is_draft = target_state_name in ("En Proyecto", "Borrador")
+
+        # Validate required fields if transitioning to formal state
+        if not is_draft:
+            final_asunto = asunto if asunto is not None else existing_document.asunto
+            final_destinatario = destinatario_id if destinatario_id is not None else existing_document.destinatario_id
+            final_entidad = entidad_sujeta_control_id if entidad_sujeta_control_id is not None else existing_document.entidad_sujeta_control_id
+            final_tipo_asunto = tipo_asunto_id if tipo_asunto_id is not None else existing_document.tipo_asunto_id
+            final_responsable = responsable_unidad_id if responsable_unidad_id is not None else existing_document.responsable_unidad_id
+            final_prioridad = prioridad_id if prioridad_id is not None else existing_document.prioridad_id
+            
+            has_principal_file = archivo is not None or document_repository.get_main_file_by_document_id(document_id) is not None
+
+            missing = []
+            if not final_asunto: missing.append("asunto")
+            if not final_destinatario: missing.append("destinatario_id")
+            if not final_entidad: missing.append("entidad_sujeta_control_id")
+            if not final_tipo_asunto: missing.append("tipo_asunto_id")
+            if not final_responsable: missing.append("responsable_unidad_id")
+            if not final_prioridad: missing.append("prioridad_id")
+            if not has_principal_file: missing.append("archivo principal")
+
+            if missing:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Para cambiar al estado '{target_state_name}', los siguientes campos son obligatorios: {', '.join(missing)}"
+                )
+
+        if archivo is not None:
+            if archivo.content_type != "application/pdf":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Solo se permite cargar documentos en formato PDF.",
+                )
+            file_content = await archivo.read()
+            if not archivo.filename:
+                raise ValueError("El archivo debe tener un nombre válido.")
+        else:
+            file_content = None
+
+        storage_service = LocalFileStorageService()
+        update_document_use_case = UpdateDocumentUseCase(
+            document_repository=document_repository,
+            storage_service=storage_service,
+        )
+
+        updated_document = update_document_use_case.execute(
+            UpdateDocumentInput(
+                document_id=document_id,
+                referencia_origen=referencia_origen,
+                asunto=asunto,
+                destinatario_id=destinatario_id,
+                entidad_sujeta_control_id=entidad_sujeta_control_id,
+                tipo_asunto_id=tipo_asunto_id,
+                responsable_unidad_id=responsable_unidad_id,
+                estado_id=estado_id,
+                prioridad_id=prioridad_id,
+                nombre_archivo_original=archivo.filename if archivo else None,
+                contenido_archivo=file_content,
+                usuario_emisor_id=current_user.id,
+            )
+        )
+
+        archivo_principal = document_repository.get_main_file_by_document_id(document_id)
+        anexos = document_repository.list_annexes_by_document_id(document_id)
+
+        return _map_document_to_detail_response(
+            document=updated_document,
+            archivo_principal=archivo_principal,
+            anexos=anexos,
         )
 
     except ValueError as error:
@@ -543,11 +664,11 @@ def _map_document_to_list_response(document: DocumentModel) -> DocumentListRespo
         fecha_emision=document.fecha_emision,
         tipo_documento=document.tipo_documento.name,
         asunto=document.asunto,
-        destinatario=document.destinatario.name,
+        destinatario=document.destinatario.name if document.destinatario else None,
         emitido_por=f"{document.usuario_emisor.first_name} {document.usuario_emisor.last_name}",
-        entidad_sujeta_control=document.entidad_sujeta_control.name,
-        tipo_asunto=document.tipo_asunto.name,
-        responsable_unidad=document.responsable_unidad.name,
+        entidad_sujeta_control=document.entidad_sujeta_control.name if document.entidad_sujeta_control else None,
+        tipo_asunto=document.tipo_asunto.name if document.tipo_asunto else None,
+        responsable_unidad=document.responsable_unidad.name if document.responsable_unidad else None,
         responsable_expediente=f"{document.responsable_expediente.first_name} {document.responsable_expediente.last_name}",
         estado=document.estado.name,
         prioridad=document.prioridad.name,
@@ -570,11 +691,11 @@ def _map_document_to_detail_response(
         fecha_emision=document.fecha_emision,
         tipo_documento=document.tipo_documento.name,
         asunto=document.asunto,
-        destinatario=document.destinatario.name,
+        destinatario=document.destinatario.name if document.destinatario else None,
         emitido_por=f"{document.usuario_emisor.first_name} {document.usuario_emisor.last_name}",
-        entidad_sujeta_control=document.entidad_sujeta_control.name,
-        tipo_asunto=document.tipo_asunto.name,
-        responsable_unidad=document.responsable_unidad.name,
+        entidad_sujeta_control=document.entidad_sujeta_control.name if document.entidad_sujeta_control else None,
+        tipo_asunto=document.tipo_asunto.name if document.tipo_asunto else None,
+        responsable_unidad=document.responsable_unidad.name if document.responsable_unidad else None,
         responsable_expediente=f"{document.responsable_expediente.first_name} {document.responsable_expediente.last_name}",
         estado=document.estado.name,
         prioridad=document.prioridad.name,

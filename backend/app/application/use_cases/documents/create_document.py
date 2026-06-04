@@ -15,17 +15,17 @@ class CreateDocumentInput:
     fecha_emision: date
     tipo_documento_id: int
     referencia_origen: str | None
-    asunto: str
-    destinatario_id: int
+    asunto: str | None
+    destinatario_id: int | None
     usuario_emisor_id: int
-    entidad_sujeta_control_id: int
-    tipo_asunto_id: int
-    responsable_unidad_id: int
+    entidad_sujeta_control_id: int | None
+    tipo_asunto_id: int | None
+    responsable_unidad_id: int | None
     responsable_expediente_id: int
     estado_id: int
     prioridad_id: int
-    nombre_archivo_original: str
-    contenido_archivo: bytes
+    nombre_archivo_original: str | None
+    contenido_archivo: bytes | None
 
 
 @dataclass
@@ -35,11 +35,11 @@ class CreateDocumentOutput:
     numero_emision: str
     numero_documento: str
     numero_expediente: str
-    asunto: str
-    archivo_id: int
-    nombre_original: str
-    nombre_generado: str
-    hash_sha256: str
+    asunto: str | None
+    archivo_id: int | None
+    nombre_original: str | None
+    nombre_generado: str | None
+    hash_sha256: str | None
 
 
 class CreateDocumentUseCase:
@@ -95,27 +95,29 @@ class CreateDocumentUseCase:
 
         created_document = self.document_repository.create_document(document)
 
-        stored_file = self.storage_service.store_document_file(
-            original_filename=document_input.nombre_archivo_original,
-            file_content=document_input.contenido_archivo,
-        )
+        created_file = None
+        if document_input.nombre_archivo_original and document_input.contenido_archivo:
+            stored_file = self.storage_service.store_document_file(
+                original_filename=document_input.nombre_archivo_original,
+                file_content=document_input.contenido_archivo,
+            )
 
-        document_file = DocumentFileModel(
-            document_id=created_document.id,
-            uuid_archivo=stored_file.uuid_archivo,
-            nombre_original=stored_file.nombre_original,
-            nombre_generado=stored_file.nombre_generado,
-            extension=stored_file.extension,
-            ruta_almacenamiento=stored_file.ruta_almacenamiento,
-            hash_sha256=stored_file.hash_sha256,
-            tamano_bytes=stored_file.tamano_bytes,
-            usuario_carga_id=document_input.usuario_emisor_id,
-            es_principal=True,
-            activo=True,
-            observacion="Archivo principal del documento administrativo.",
-        )
+            document_file = DocumentFileModel(
+                document_id=created_document.id,
+                uuid_archivo=stored_file.uuid_archivo,
+                nombre_original=stored_file.nombre_original,
+                nombre_generado=stored_file.nombre_generado,
+                extension=stored_file.extension,
+                ruta_almacenamiento=stored_file.ruta_almacenamiento,
+                hash_sha256=stored_file.hash_sha256,
+                tamano_bytes=stored_file.tamano_bytes,
+                usuario_carga_id=document_input.usuario_emisor_id,
+                es_principal=True,
+                activo=True,
+                observacion="Archivo principal del documento administrativo.",
+            )
 
-        created_file = self.document_repository.create_document_file(document_file)
+            created_file = self.document_repository.create_document_file(document_file)
 
         return CreateDocumentOutput(
             document_id=created_document.id,
@@ -124,10 +126,10 @@ class CreateDocumentUseCase:
             numero_documento=created_document.numero_documento,
             numero_expediente=created_document.numero_expediente,
             asunto=created_document.asunto,
-            archivo_id=created_file.id,
-            nombre_original=created_file.nombre_original,
-            nombre_generado=created_file.nombre_generado,
-            hash_sha256=created_file.hash_sha256,
+            archivo_id=created_file.id if created_file else None,
+            nombre_original=created_file.nombre_original if created_file else None,
+            nombre_generado=created_file.nombre_generado if created_file else None,
+            hash_sha256=created_file.hash_sha256 if created_file else None,
         )
 
     def _generate_emission_number(self, codigo_correlativo: str) -> str:

@@ -28,6 +28,11 @@ class DocumentRepository:
 
         return document
 
+    def update_document(self, document: DocumentModel) -> DocumentModel:
+        self.db.commit()
+        self.db.refresh(document)
+        return document
+
     def create_document_file(self, document_file: DocumentFileModel) -> DocumentFileModel:
         self.db.add(document_file)
         self.db.commit()

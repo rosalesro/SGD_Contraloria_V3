@@ -42,8 +42,6 @@ function NewDocumentPanel({
     entidad_sujeta_control_id: "",
     tipo_asunto_id: "",
     responsable_unidad_id: "",
-    estado_id: "",
-    prioridad_id: "",
     archivo: null,
   });
 
@@ -76,14 +74,6 @@ function NewDocumentPanel({
   const validateForm = () => {
     if (!formData.fecha_emision) return "La fecha de emisión es obligatoria.";
     if (!formData.tipo_documento_id) return "Debe seleccionar un tipo de documento.";
-    if (!formData.asunto.trim()) return "El asunto es obligatorio.";
-    if (!formData.destinatario_id) return "Debe seleccionar un destinatario.";
-    if (!formData.entidad_sujeta_control_id) return "Debe seleccionar una entidad sujeta a control.";
-    if (!formData.tipo_asunto_id) return "Debe seleccionar un tipo de asunto.";
-    if (!formData.responsable_unidad_id) return "Debe seleccionar una unidad responsable.";
-    if (!formData.estado_id) return "Debe seleccionar un estado.";
-    if (!formData.prioridad_id) return "Debe seleccionar una prioridad.";
-    if (!formData.archivo) return "Debe seleccionar el archivo principal del documento.";
     if (!currentUserId) return "No se pudo identificar al usuario autenticado.";
     return "";
   };
@@ -99,13 +89,10 @@ function NewDocumentPanel({
       const payload = {
         ...formData,
         tipo_documento_id: Number(formData.tipo_documento_id),
-        destinatario_id: Number(formData.destinatario_id),
-        entidad_sujeta_control_id: Number(formData.entidad_sujeta_control_id),
-        tipo_asunto_id: Number(formData.tipo_asunto_id),
-        responsable_unidad_id: Number(formData.responsable_unidad_id),
-        responsable_expediente_id: Number(currentUserId),
-        estado_id: Number(formData.estado_id),
-        prioridad_id: Number(formData.prioridad_id),
+        destinatario_id: formData.destinatario_id ? Number(formData.destinatario_id) : null,
+        entidad_sujeta_control_id: formData.entidad_sujeta_control_id ? Number(formData.entidad_sujeta_control_id) : null,
+        tipo_asunto_id: formData.tipo_asunto_id ? Number(formData.tipo_asunto_id) : null,
+        responsable_unidad_id: formData.responsable_unidad_id ? Number(formData.responsable_unidad_id) : null,
       };
       const createdDocument = await createDocument(payload);
       setSuccessMessage(`Documento registrado correctamente: ${createdDocument.codigo_correlativo}`);
@@ -113,7 +100,7 @@ function NewDocumentPanel({
         fecha_emision: new Date().toISOString().split("T")[0],
         tipo_documento_id: "", referencia_origen: "", asunto: "",
         destinatario_id: "", entidad_sujeta_control_id: "", tipo_asunto_id: "",
-        responsable_unidad_id: "", estado_id: "", prioridad_id: "", archivo: null,
+        responsable_unidad_id: "", archivo: null,
       });
       event.target.reset();
       if (onDocumentCreated) onDocumentCreated(createdDocument);
@@ -137,8 +124,8 @@ function NewDocumentPanel({
             </svg>
           </div>
           <div>
-            <h2 className="text-base font-bold text-slate-800">Nuevo Documento</h2>
-            <p className="text-xs text-slate-400 mt-0.5">Registra un documento administrativo con archivo principal</p>
+            <h2 className="text-base font-bold text-slate-800">Nuevo Documento (Borrador)</h2>
+            <p className="text-xs text-slate-400 mt-0.5">Los campos no obligatorios pueden completarse luego usando Editar.</p>
           </div>
         </div>
         <button
@@ -215,7 +202,7 @@ function NewDocumentPanel({
               onFocus={focusStyle} onBlur={blurStyle} />
           </div>
           <div>
-            <FieldLabel required>Archivo principal</FieldLabel>
+            <FieldLabel>Archivo principal (Opcional en Borrador)</FieldLabel>
             <label className="flex flex-col items-center justify-center w-full h-[44px] rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 text-slate-400 text-xs cursor-pointer transition-all duration-200 hover:border-vino hover:bg-red-50/40 relative overflow-hidden"
               style={{ minHeight: '44px' }}
               onMouseEnter={e => { e.currentTarget.style.borderColor = '#6B1D2A'; }}
@@ -242,7 +229,7 @@ function NewDocumentPanel({
 
         {/* Asunto */}
         <div>
-          <FieldLabel required>Asunto</FieldLabel>
+          <FieldLabel>Asunto</FieldLabel>
           <textarea name="asunto" value={formData.asunto} onChange={handleInputChange}
             placeholder="Ingrese el asunto del documento" rows="3"
             className={`${inputClass} resize-none`}
@@ -257,7 +244,7 @@ function NewDocumentPanel({
             { name: 'tipo_asunto_id', label: 'Tipo de asunto', items: subjectTypes, renderOption: (item) => `${item.code} - ${item.name}` },
           ].map(({ name, label, items, renderOption }) => (
             <div key={name}>
-              <FieldLabel required>{label}</FieldLabel>
+              <FieldLabel>{label}</FieldLabel>
               <select name={name} value={formData[name]} onChange={handleInputChange}
                 className={selectClass} style={selectStyle} onFocus={focusStyle} onBlur={blurStyle}>
                 <option value="">Seleccione</option>
@@ -269,15 +256,13 @@ function NewDocumentPanel({
           ))}
         </div>
 
-        {/* Row 4: unidad, estado, prioridad */}
+        {/* Row 4: unidad */}
         <div className="grid gap-4 sm:grid-cols-3">
           {[
             { name: 'responsable_unidad_id', label: 'Unidad responsable', items: organizationalUnits, renderOption: (item) => `${item.name} (${item.acronym})` },
-            { name: 'estado_id', label: 'Estado', items: statuses },
-            { name: 'prioridad_id', label: 'Prioridad', items: priorities },
           ].map(({ name, label, items, renderOption }) => (
             <div key={name}>
-              <FieldLabel required>{label}</FieldLabel>
+              <FieldLabel>{label}</FieldLabel>
               <select name={name} value={formData[name]} onChange={handleInputChange}
                 className={selectClass} style={selectStyle} onFocus={focusStyle} onBlur={blurStyle}>
                 <option value="">Seleccione</option>

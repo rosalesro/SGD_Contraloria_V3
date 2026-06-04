@@ -61,15 +61,15 @@ class DocumentModel(Base):
         index=True,
     )
 
-    asunto: Mapped[str] = mapped_column(
+    asunto: Mapped[str | None] = mapped_column(
         Text,
-        nullable=False,
+        nullable=True,
         index=True,
     )
 
-    destinatario_id: Mapped[int] = mapped_column(
+    destinatario_id: Mapped[int | None] = mapped_column(
         ForeignKey("recipients.id"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
 
@@ -79,21 +79,21 @@ class DocumentModel(Base):
         index=True,
     )
 
-    entidad_sujeta_control_id: Mapped[int] = mapped_column(
+    entidad_sujeta_control_id: Mapped[int | None] = mapped_column(
         ForeignKey("controlled_entities.id"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
 
-    tipo_asunto_id: Mapped[int] = mapped_column(
+    tipo_asunto_id: Mapped[int | None] = mapped_column(
         ForeignKey("subject_types.id"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
 
-    responsable_unidad_id: Mapped[int] = mapped_column(
+    responsable_unidad_id: Mapped[int | None] = mapped_column(
         ForeignKey("organizational_units.id"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
 

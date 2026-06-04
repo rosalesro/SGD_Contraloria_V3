@@ -48,6 +48,7 @@ function DocumentToolbar({
   isLoadingAnnexes,
   isLoadingMovements,
   isLoadingSignatures,
+  selectedDocument,
 }) {
   const menuItems = [
     "Nuevo",
@@ -70,8 +71,12 @@ function DocumentToolbar({
   };
 
   const isButtonDisabled = (item) => {
+    if (item === "Editar") {
+      if (!selectedDocument) return true;
+      return selectedDocument.estado?.toLowerCase() !== "en proyecto";
+    }
+    
     return (
-      item === "Editar" ||
       (item === "Ver Documento" && isOpeningFile) ||
       (item === "Ver Anexos" && isLoadingAnnexes) ||
       (item === "Seguimiento" && isLoadingMovements) ||
@@ -81,7 +86,7 @@ function DocumentToolbar({
   };
 
   const getButtonStyle = (item) => {
-    if (item === "Editar") {
+    if (item === "Editar" && isButtonDisabled(item)) {
       return "flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 text-sm font-medium text-slate-400 cursor-not-allowed";
     }
     if (item === "Salir") {
@@ -99,21 +104,21 @@ function DocumentToolbar({
           onClick={() => onAction(item)}
           disabled={isButtonDisabled(item)}
           className={getButtonStyle(item)}
-          style={item !== 'Editar' && item !== 'Salir' && !isButtonDisabled(item) ? undefined : undefined}
+          style={item !== 'Salir' && !isButtonDisabled(item) ? undefined : undefined}
           onMouseEnter={e => {
-            if (item !== 'Editar' && item !== 'Salir' && !isButtonDisabled(item)) {
+            if (item !== 'Salir' && !isButtonDisabled(item)) {
               e.currentTarget.style.borderColor = '#6B1D2A';
               e.currentTarget.style.color = '#4A0E1A';
             }
           }}
           onMouseLeave={e => {
-            if (item !== 'Editar' && item !== 'Salir') {
+            if (item !== 'Salir') {
               e.currentTarget.style.borderColor = '';
               e.currentTarget.style.color = '';
             }
           }}
         >
-          <span style={{ color: item === 'Editar' ? '#94a3b8' : undefined }}>
+          <span style={{ color: (item === 'Editar' && isButtonDisabled(item)) ? '#94a3b8' : undefined }}>
             {ICONS[item]}
           </span>
           {getButtonText(item)}

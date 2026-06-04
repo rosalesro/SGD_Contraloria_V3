@@ -9,11 +9,11 @@ class CreateDocumentResponse(BaseModel):
     numero_emision: str
     numero_documento: str
     numero_expediente: str
-    asunto: str
-    archivo_id: int
-    nombre_original: str
-    nombre_generado: str
-    hash_sha256: str
+    asunto: str | None
+    archivo_id: int | None
+    nombre_original: str | None
+    nombre_generado: str | None
+    hash_sha256: str | None
 
 
 class DocumentFileResponse(BaseModel):
@@ -36,12 +36,12 @@ class DocumentListResponse(BaseModel):
     referencia_origen: str | None
     fecha_emision: date
     tipo_documento: str
-    asunto: str
-    destinatario: str
+    asunto: str | None
+    destinatario: str | None
     emitido_por: str
-    entidad_sujeta_control: str
-    tipo_asunto: str
-    responsable_unidad: str
+    entidad_sujeta_control: str | None
+    tipo_asunto: str | None
+    responsable_unidad: str | None
     responsable_expediente: str
     estado: str
     prioridad: str
@@ -57,12 +57,12 @@ class DocumentDetailResponse(BaseModel):
     referencia_origen: str | None
     fecha_emision: date
     tipo_documento: str
-    asunto: str
-    destinatario: str
+    asunto: str | None
+    destinatario: str | None
     emitido_por: str
-    entidad_sujeta_control: str
-    tipo_asunto: str
-    responsable_unidad: str
+    entidad_sujeta_control: str | None
+    tipo_asunto: str | None
+    responsable_unidad: str | None
     responsable_expediente: str
     estado: str
     prioridad: str

@@ -37,10 +37,16 @@ function DocumentTable({
   isLoadingDocuments,
   errorMessage,
   onSelectDocument,
+  compact = false,
 }) {
+  const containerClasses = compact
+    ? "bg-white overflow-hidden"
+    : "rounded-2xl bg-white shadow-sm border border-slate-200 overflow-hidden animate-[slide-up_0.45s_ease-out_both]";
+
   return (
-    <section className="rounded-2xl bg-white shadow-sm border border-slate-200 overflow-hidden animate-[slide-up_0.45s_ease-out_both]">
+    <section className={containerClasses}>
       {/* Header */}
+      {!compact && (
       <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-lg" style={{ background: 'rgba(107,29,42,0.08)', color: '#6B1D2A' }}>
@@ -58,6 +64,7 @@ function DocumentTable({
           {documents.length} documento{documents.length !== 1 ? 's' : ''}
         </span>
       </div>
+      )}
 
       {/* Error */}
       {errorMessage && (
